@@ -26,7 +26,7 @@ export default function App() {
   const [feet, setFeet] = useState<number | null>(null);
   const distance = useRef<number | null>(null);
   const [punchMode, setPunchMode] = useState(true);
-  const [address, setAddress] = useState('localhost');
+  const [address, setAddress] = useState(process.env.EXPO_PUBLIC_TV_HOST ?? 'localhost');
   const [host, setHost] = useState<string | null>(null);
   const tv = useTvLink(host);
   const [lens, setLens] = useState<Lens>('front');
@@ -187,6 +187,11 @@ export default function App() {
           </Pressable>
         </View>
         {!!host && <Text style={styles.text}>TV: {tv.status}</Text>}
+        {tv.status === 'connected' && (
+          <Pressable style={styles.button} onPress={() => tv.setGame(!tv.playing)}>
+            <Text style={styles.text}>{tv.playing ? 'Stop game' : 'Start game'}</Text>
+          </Pressable>
+        )}
         {!host && !frame.target && <Text style={styles.text}>Step back until your shoulders and hands are in view</Text>}
         {!!error && <Text style={styles.text}>Camera error: {error}</Text>}
       </View>

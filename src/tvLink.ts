@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { PORT, type Joints, type PeersMessage, type PoseMessage, type TvMessage } from '../shared/protocol';
+import { PORT, type ControlMessage, type Joints, type PeersMessage, type PoseMessage, type TvMessage } from '../shared/protocol';
 import { toBody, type Anchor } from './body';
 import type { Size } from './game';
 
@@ -10,6 +10,7 @@ export type LinkStatus = 'off' | 'connecting' | 'waiting for TV' | 'connected';
 
 export function useTvLink(host: string | null) {
   const [status, setStatus] = useState<LinkStatus>('off');
+  const [playing, setPlaying] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const anchor = useRef<Anchor | null>(null);
 
@@ -25,6 +26,7 @@ export function useTvLink(host: string | null) {
       ws.onmessage = (event) => {
         const message = JSON.parse(event.data) as TvMessage | PeersMessage;
         if (message.type === 'peers') setStatus(message.tv ? 'connected' : 'waiting for TV');
+        else if (message.type === 'state') setPlaying(message.playing);
         else ws.send(JSON.stringify({ type: 'pong', sentAt: message.sentAt, t: Date.now() }));
       };
       ws.onclose = () => {
@@ -53,5 +55,10 @@ export function useTvLink(host: string | null) {
     ws.send(JSON.stringify({ type: 'pose', ...message, joints } satisfies PoseMessage));
   };
 
-  return { status, send };
+  const setGame = (next: boolean) => {
+    const message: ControlMessage = { type: 'control', playing: next };
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message));
+  };
+
+  return { status, playing, send, setGame };
 }

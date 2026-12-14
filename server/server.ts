@@ -14,16 +14,18 @@ import { PORT, type PeersMessage } from '../shared/protocol.ts';
 const root = join(import.meta.dirname, '..', 'tv', 'dist');
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
-const addresses = Object.values(networkInterfaces())
-  .flatMap((list) => list ?? [])
-  .filter((a) => a.family === 'IPv4' && !a.internal)
-  .map((a) => a.address);
+// Read each time: at boot the server can start before Wi-Fi has an address.
+const addresses = () =>
+  Object.values(networkInterfaces())
+    .flatMap((list) => list ?? [])
+    .filter((a) => a.family === 'IPv4' && !a.internal)
+    .map((a) => a.address);
 
 const http = createServer((request, response) => {
   const path = new URL(request.url ?? '/', 'http://localhost').pathname;
   if (path === '/info') {
     response.writeHead(200, { 'Content-Type': 'application/json' });
-    response.end(JSON.stringify({ addresses }));
+    response.end(JSON.stringify({ addresses: addresses() }));
     return;
   }
 
@@ -69,5 +71,5 @@ new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024 }).on('co
 
 http.listen(PORT, () => {
   console.log(`TV page: http://localhost:${PORT}`);
-  for (const address of addresses) console.log(`On your network: http://${address}:${PORT}`);
+  for (const address of addresses()) console.log(`On your network: http://${address}:${PORT}`);
 });

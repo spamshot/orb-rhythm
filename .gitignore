@@ -45,3 +45,5 @@ tv/dist/
 
 # Native build output from local modules
 modules/**/build/
+
+deploy/dist/

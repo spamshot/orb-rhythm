@@ -35,13 +35,9 @@ export function App() {
   const [playing, setPlaying] = useState(false);
   const [seen, setSeen] = useState(false);
   const [address, setAddress] = useState('');
-
-  useEffect(() => {
-    fetch('/info')
-      .then((r) => r.json())
-      .then((info: { addresses: string[] }) => setAddress(info.addresses[0] ?? ''))
-      .catch(() => {});
-  }, []);
+  const link = useRef<WebSocket | null>(null);
+  // The socket handler is created once, so it reaches the latest start and stop through a ref.
+  const controls = useRef({ start: () => {}, stop: () => {} });
 
   useEffect(() => {
     let socket: WebSocket;
@@ -50,7 +46,15 @@ export function App() {
 
     const connect = () => {
       socket = new WebSocket(`ws://${location.host}/ws?role=tv`);
-      socket.onopen = () => setConnected(true);
+      link.current = socket;
+      socket.onopen = () => {
+        setConnected(true);
+        // Asked on every connection: the address may not exist yet when the computer is still starting.
+        fetch('/info')
+          .then((r) => r.json())
+          .then((info: { addresses: string[] }) => setAddress(info.addresses[0] ?? ''))
+          .catch(() => {});
+      };
       socket.onclose = (event) => {
         setConnected(false);
         setPhone(false);
@@ -68,6 +72,9 @@ export function App() {
             state.joints = {};
             setSeen(false);
           }
+        } else if (message.type === 'control') {
+          if (message.playing) controls.current.start();
+          else controls.current.stop();
         } else if (message.type === 'pong') {
           // The fastest round trip gives the most trustworthy clock offset.
           const trip = now - message.sentAt;
@@ -157,6 +164,14 @@ export function App() {
     game.current.orbs = [];
     setPlaying(false);
   };
+
+  controls.current = { start, stop };
+
+  // Tell the phone whether a game is running, including when it has just joined.
+  useEffect(() => {
+    const message: TvMessage = { type: 'state', playing };
+    if (link.current?.readyState === WebSocket.OPEN) link.current.send(JSON.stringify(message));
+  }, [playing, phone]);
 
   return (
     <>

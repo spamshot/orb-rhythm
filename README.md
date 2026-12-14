@@ -25,6 +25,15 @@ In the phone app, enter the address shown on that page and tap Connect to TV.
 Code: `server/` (relay), `tv/` (game page), `shared/` (messages and game rules).
 Not done yet: QR pairing, delay calibration, music.
 
+## Raspberry Pi console
+
+A Pi 4 with Raspberry Pi OS (desktop, auto-login, SSH key sign-in) runs the server and shows the game full
+screen on boot. No PC is needed to play. To install or update it:
+
+    .\deploy\deploy-pi.ps1 -Pi user@pi-address
+
+Then enter the Pi's address (shown on the TV) in the phone app.
+
 ## To look at
 
 - **Orb hit box:** review how a hit is detected. Today only the wrist point counts (not the hand or fist),

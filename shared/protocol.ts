@@ -16,7 +16,11 @@ export type PoseMessage = {
   punchMode: boolean;
 };
 
-export type PhoneMessage = PoseMessage | { type: 'pong'; sentAt: number; t: number };
-export type TvMessage = { type: 'ping'; sentAt: number };
+/** The phone's Start/Stop button. */
+export type ControlMessage = { type: 'control'; playing: boolean };
+
+export type PhoneMessage = PoseMessage | ControlMessage | { type: 'pong'; sentAt: number; t: number };
+/** `state` keeps the phone's button in step with the game. */
+export type TvMessage = { type: 'ping'; sentAt: number } | { type: 'state'; playing: boolean };
 /** Sent by the server whenever someone joins or leaves. */
 export type PeersMessage = { type: 'peers'; phone: boolean; tv: boolean };

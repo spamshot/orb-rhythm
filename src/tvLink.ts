@@ -1,0 +1,57 @@
+/** The phone's side of the connection: turns landmarks into body coordinates and sends them to the TV. */
+
+import { useEffect, useRef, useState } from 'react';
+
+import { PORT, type Joints, type PeersMessage, type PoseMessage, type TvMessage } from '../shared/protocol';
+import { toBody, type Anchor } from './body';
+import type { Size } from './game';
+
+export type LinkStatus = 'off' | 'connecting' | 'waiting for TV' | 'connected';
+
+export function useTvLink(host: string | null) {
+  const [status, setStatus] = useState<LinkStatus>('off');
+  const socket = useRef<WebSocket | null>(null);
+  const anchor = useRef<Anchor | null>(null);
+
+  useEffect(() => {
+    if (!host) return;
+    let retry: ReturnType<typeof setTimeout>;
+    let closed = false;
+
+    const connect = () => {
+      setStatus('connecting');
+      const ws = new WebSocket(`ws://${host}:${PORT}/ws?role=phone`);
+      socket.current = ws;
+      ws.onmessage = (event) => {
+        const message = JSON.parse(event.data) as TvMessage | PeersMessage;
+        if (message.type === 'peers') setStatus(message.tv ? 'connected' : 'waiting for TV');
+        else ws.send(JSON.stringify({ type: 'pong', sentAt: message.sentAt, t: Date.now() }));
+      };
+      ws.onclose = () => {
+        if (closed) return;
+        setStatus('connecting');
+        retry = setTimeout(connect, 1500);
+      };
+    };
+    connect();
+
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      socket.current?.close();
+      socket.current = null;
+      setStatus('off');
+    };
+  }, [host]);
+
+  const send = (landmarks: number[], size: Size, message: Omit<PoseMessage, 'type' | 'joints'>, flip: boolean) => {
+    const ws = socket.current;
+    if (ws?.readyState !== WebSocket.OPEN) return;
+    const body = toBody(landmarks, size, anchor.current, flip);
+    anchor.current = body.anchor;
+    const joints: Joints = body.joints;
+    ws.send(JSON.stringify({ type: 'pose', ...message, joints } satisfies PoseMessage));
+  };
+
+  return { status, send };
+}

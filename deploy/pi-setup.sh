@@ -46,6 +46,18 @@ exec chromium --ozone-platform=wayland --kiosk --noerrdialogs --disable-infobars
 KIOSK
 chmod +x "$app/kiosk.sh"
 
+# The way back in after pressing Exit.
+mkdir -p "$HOME/Desktop"
+cat > "$HOME/Desktop/orb-rhythm.desktop" <<SHORTCUT
+[Desktop Entry]
+Type=Application
+Name=Orb Rhythm
+Exec=$app/kiosk.sh
+Icon=applications-games
+Terminal=false
+SHORTCUT
+chmod +x "$HOME/Desktop/orb-rhythm.desktop"
+
 autostart="$HOME/.config/labwc/autostart"
 mkdir -p "$(dirname "$autostart")"
 grep -qF "$app/kiosk.sh" "$autostart" 2>/dev/null || echo "$app/kiosk.sh &" >> "$autostart"

@@ -20,6 +20,8 @@ export type PoseMessage = {
   bridgeMs: number;
   joints: Joints;
   punched: { left: boolean; right: boolean };
+  /** How fast each hand's last punch was, see MIN_SPEED. */
+  speed: { left: number; right: number };
   punchMode: boolean;
 };
 

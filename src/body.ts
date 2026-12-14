@@ -1,31 +1,31 @@
 /** Converts screen landmarks to body coordinates, so the TV does not care about distance or phone size. */
 
-import { BONES, LM, midpoint, toPoint, type Point, type Size } from './game.ts';
+import { BONES, LM, midpoint, shoulderWidth, toPoint, type Point, type Size } from './game.ts';
 
 export type Anchor = { mid: Point; unit: number };
 
 /** How fast the origin and scale follow the player. Lower is steadier. */
 const FOLLOW = 0.2;
+/** Scale follows more slowly: it should only change as the player steps nearer or further. */
+const FOLLOW_SIZE = 0.05;
 const JOINTS = [...new Set(BONES.flat())];
 
 /**
  * `flip` mirrors left and right, for the back camera, so the figure on the TV moves like a mirror.
  * Without visible shoulders there are no joints, and the last anchor is kept.
  */
-export function toBody(landmarks: number[], size: Size, previous: Anchor | null, flip: boolean) {
+export function toBody(
+  landmarks: number[], size: Size, previous: Anchor | null, flip: boolean, depths: number[] = [],
+) {
   const joints: Record<number, Point> = {};
   const mid = midpoint(landmarks, LM.leftShoulder, LM.rightShoulder, size);
-  const left = toPoint(landmarks, LM.leftShoulder, size);
-  const right = toPoint(landmarks, LM.rightShoulder, size);
-  if (!mid || !left || !right) return { joints, anchor: previous };
-
-  const width = Math.hypot(left.x - right.x, left.y - right.y);
-  if (width === 0) return { joints, anchor: previous };
-  const follow = (from: number, to: number) => from + (to - from) * FOLLOW;
+  const width = shoulderWidth(landmarks, depths, size);
+  if (!mid || !width) return { joints, anchor: previous };
+  const follow = (from: number, to: number, share = FOLLOW) => from + (to - from) * share;
   const anchor: Anchor = previous
     ? {
         mid: { x: follow(previous.mid.x, mid.x), y: follow(previous.mid.y, mid.y) },
-        unit: follow(previous.unit, width),
+        unit: follow(previous.unit, width, FOLLOW_SIZE),
       }
     : { mid, unit: width };
 

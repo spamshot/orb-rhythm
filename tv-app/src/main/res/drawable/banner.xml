@@ -1,0 +1,9 @@
+<!-- Two gloves. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+  <path android:fillColor="#0b0b16" android:pathData="M0,0h320v180h-320z" />
+  <path android:fillColor="#ef4444" android:pathData="M105,45a40,40 0,1 1,-0.1 0z" />
+  <path android:fillColor="#f8fafc" android:pathData="M80,123h50v18h-50z" />
+  <path android:fillColor="#3b82f6" android:pathData="M215,45a40,40 0,1 1,-0.1 0z" />
+  <path android:fillColor="#f8fafc" android:pathData="M190,123h50v18h-50z" />
+</vector>

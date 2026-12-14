@@ -6,47 +6,58 @@ import { hasPunched, newArm, readArm, track, type Arm } from './punch.ts';
 
 const size = { width: 1000, height: 2000 };
 
-/** Each step is [time, reach, height]; a null reach is a frame where the arm was not seen. */
-function run(steps: [number, number | null, number?][]): Arm {
-  return steps.reduce(
-    (arm, [t, reach, height = 0]) => track(arm, reach === null ? null : { reach, height }, t),
-    newArm(),
-  );
+/** One reading every 33 ms; null is a frame where the arm was not seen. */
+function run(values: (number | null)[], height = 0): { arm: Arm; punches: number } {
+  let arm = newArm();
+  let punches = 0;
+  values.forEach((extend, i) => {
+    arm = track(arm, extend === null ? null : { extend, height }, i * 33);
+    if (arm.punchedAt === i * 33) punches++;
+  });
+  return { arm, punches };
 }
 
-test('readArm measures the wrist against its shoulder in shoulder widths', () => {
+const guard = [1.7, 1.7, 1.7, 1.7];
+const swing = [1.2, 0.7, 0.5, 0.5];
+
+test('readArm adds the forearm on screen to the elbow drop, in shoulder widths', () => {
   const landmarks = new Array(33 * 3).fill(0);
   const depths = new Array(33).fill(0);
   landmarks.splice(LM.leftShoulder * 3, 3, 0.4, 0.4, 1);
   landmarks.splice(LM.rightShoulder * 3, 3, 0.6, 0.4, 1);
-  landmarks.splice(LM.leftWrist * 3, 3, 0.3, 0.4, 1);
-  depths[LM.leftWrist] = -0.2;
+  landmarks.splice(LM.leftElbow * 3, 3, 0.4, 0.5, 1);
+  landmarks.splice(LM.leftWrist * 3, 3, 0.4, 0.4, 1);
 
   const reading = readArm(landmarks, depths, size, 'left')!;
-  assert.ok(Math.abs(reading.reach - 1) < 1e-9);
+  assert.ok(Math.abs(reading.extend - 2) < 1e-9);
   assert.equal(reading.height, 0);
   assert.equal(readArm(landmarks, depths, size, 'right'), null);
-  assert.equal(readArm(landmarks, [], size, 'left'), null);
 });
 
-test('a quick extension is a punch', () => {
-  const arm = run([[0, 0.3], [50, 0.5], [100, 1.1]]);
-  assert.equal(hasPunched(arm, 100), true);
-  assert.equal(hasPunched(arm, 500), false);
+test('a swing from guard is one punch, held briefly', () => {
+  const { arm, punches } = run([...guard, ...swing, 0.6, 0.4, 0.5]);
+  assert.equal(punches, 1);
+  assert.equal(hasPunched(arm, arm.punchedAt!), true);
+  assert.equal(hasPunched(arm, arm.punchedAt! + 500), false);
 });
 
-test('holding the arm out or easing it out slowly is not a punch', () => {
-  assert.equal(run([[0, 1.1], [50, 1.1], [100, 1.15]]).punchedAt, null);
-  const slow = Array.from({ length: 20 }, (_, i): [number, number] => [i * 100, 0.2 + i * 0.05]);
-  assert.equal(run(slow).punchedAt, null);
+test('a sharper swing measures faster', () => {
+  const fast = run([...guard, 1.0, 0.5, 0.5]).arm.speed;
+  const slow = run([...guard, 1.5, 1.35, 1.2, 1.05, 0.9]).arm.speed;
+  assert.ok(fast > slow && slow > 0, `${fast} ${slow}`);
 });
 
-test('one extension counts once, and missing frames are ignored', () => {
-  const arm = run([[0, 0.3], [50, null], [100, 1.1], [150, 1.3], [200, 1.4]]);
-  assert.equal(arm.punchedAt, 100);
+test('returning to guard allows the next punch', () => {
+  assert.equal(run([...guard, ...swing, ...guard, ...swing]).punches, 2);
 });
 
-test('raising or dropping the arm is not a punch, even if the depth jumps', () => {
-  assert.equal(run([[0, 0.3, 1.2], [50, 0.6, 0.4], [100, 0.9, -0.5]]).punchedAt, null);
-  assert.equal(run([[0, 0.3, -0.5], [100, 0.9, 1.0]]).punchedAt, null);
+test('a shaking guard, a one-frame glitch and a slow extension are not punches', () => {
+  assert.equal(run([1.7, 1.4, 1.8, 1.3, 1.7, 1.5, 1.8]).punches, 0);
+  assert.equal(run([...guard, 0.4, ...guard]).punches, 0);
+  assert.equal(run(Array.from({ length: 40 }, (_, i) => 1.7 - i * 0.03)).punches, 0);
+});
+
+test('a lowered arm is not a punch, and unseen frames are ignored', () => {
+  assert.equal(run([...guard, ...swing], 1.2).punches, 0);
+  assert.equal(run([...guard, null, ...swing]).punches, 1);
 });

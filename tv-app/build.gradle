@@ -1,0 +1,37 @@
+// The game screen as a Google TV app. It carries the built TV page and its own copy of the relay server,
+// so no Pi or PC is needed. Run `npm run tv:build` first: tv/dist is packed into the app.
+plugins {
+  id 'com.android.application' version '9.2.1'
+}
+
+android {
+  namespace 'com.kylan.orbrhythm.tv'
+  compileSdk 36
+
+  defaultConfig {
+    applicationId 'com.kylan.orbrhythm.tv'
+    minSdk 24
+    targetSdk 36
+    versionCode 1
+    versionName '1.0'
+  }
+
+  sourceSets {
+    main.assets.directories.add('../tv/dist')
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+}
+
+dependencies {
+  implementation 'org.nanohttpd:nanohttpd-websocket:2.3.1'
+}
+
+tasks.named('preBuild') {
+  doFirst {
+    if (!file('../tv/dist/index.html').exists()) throw new GradleException('Run "npm run tv:build" first.')
+  }
+}

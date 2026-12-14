@@ -3,8 +3,9 @@
  * For home use: there is no pairing or sign-in yet, so anyone on the network can connect.
  */
 
+import { execFile } from 'node:child_process';
 import { createReadStream, existsSync, readdirSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -43,11 +44,27 @@ function safeDecode(path: string) {
   }
 }
 
+/** Only the Raspberry Pi's own screen may close the game, not other devices on the network. */
+const canExit = (request: IncomingMessage) =>
+  process.platform === 'linux' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '');
+
 const http = createServer((request, response) => {
   const path = safeDecode(new URL(request.url ?? '/', 'http://localhost').pathname);
   if (path === '/info') {
     response.writeHead(200, { 'Content-Type': 'application/json' });
-    response.end(JSON.stringify({ addresses: addresses(), backgrounds: backgrounds() }));
+    response.end(JSON.stringify({ addresses: addresses(), backgrounds: backgrounds(), canExit: canExit(request) }));
+    return;
+  }
+
+  if (path === '/exit') {
+    // The custom header stops other web pages from sending this.
+    if (request.method !== 'POST' || request.headers['x-orb'] !== 'exit' || !canExit(request)) {
+      response.writeHead(403).end();
+      return;
+    }
+    response.writeHead(204).end();
+    // Closes the full-screen browser and leaves the server running.
+    execFile('pkill', ['-f', 'chromium.*--kiosk'], () => {});
     return;
   }
 

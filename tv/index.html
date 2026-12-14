@@ -18,6 +18,17 @@
       .delay { position: fixed; top: 24px; right: 32px; font-size: 22px; }
       .panel { position: fixed; bottom: 40px; left: 0; right: 0; text-align: center; font-size: 26px; }
       button { font: inherit; font-weight: 700; color: #fff; background: #db2777; border: 0; border-radius: 12px; padding: 16px 40px; cursor: pointer; }
+      .exit { margin-left: 24px; background: #334155; }
+      /* So a TV remote shows which button it is on. */
+      button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+      /* A TV stick lays the page out about 960 by 540, half the size of a computer screen. */
+      @media (max-height: 600px) {
+        .hud { top: 16px; left: 24px; font-size: 16px; }
+        .points { font-size: 44px; }
+        .delay { top: 16px; right: 24px; font-size: 12px; }
+        .panel { bottom: 24px; font-size: 18px; }
+        button { padding: 10px 28px; }
+      }
     </style>
   </head>
   <body>

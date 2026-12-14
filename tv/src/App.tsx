@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 
 import { PORT, type Joints, type PeersMessage, type PhoneMessage, type TvMessage } from '../../shared/protocol.ts';
 import {
-  addResult, BEAT_MS, clockOffset, DEFAULT_HIP_Y, hipY, isMissed, judge, LEAD_MS, makeOrb, newScore,
+  addResult, BEAT_MS, clockOffset, DEFAULT_HIP_Y, hipY, isMissed, isTooSlow, judge, LEAD_MS, makeOrb, newScore,
   type Orb,
 } from '../../shared/rules.ts';
+import { smoother } from '../../shared/smooth.ts';
 import { median, push } from './delay.ts';
 import { draw, type Flash } from './draw.ts';
+
+const FACING_MS = 120;
 
 /** Everything that changes many times a second lives here, outside React state. */
 type Game = {
@@ -19,11 +22,21 @@ type Game = {
   nextBeat: number;
   orbs: Orb[];
   flashes: Flash[];
+  /** When each hand was last swinging. */
+  swung: { left: number; right: number };
+  /** The last target that got a "Too slow", so it says so once. */
+  slowId: number;
+  lastSpeed: number;
+  steady: ReturnType<typeof smoother>;
 };
 
 const newGame = (): Game => ({
   joints: {}, hips: DEFAULT_HIP_Y, offset: 0, bestTrip: Infinity,
   startedAt: null, nextId: 0, nextBeat: 0, orbs: [], flashes: [],
+  swung: { left: 0, right: 0 },
+  slowId: -1,
+  lastSpeed: 0,
+  steady: smoother(),
 });
 
 export function App() {
@@ -38,6 +51,7 @@ export function App() {
   const [address, setAddress] = useState('');
   const [backgrounds, setBackgrounds] = useState<string[]>([]);
   const [round, setRound] = useState(0);
+  const [canExit, setCanExit] = useState(false);
   const link = useRef<WebSocket | null>(null);
   const timings = useRef({ phone: [] as number[], wifi: [] as number[], pose: [] as number[], camera: [] as number[], bridge: [] as number[], frames: 0 });
   const [delay, setDelay] = useState('');
@@ -57,9 +71,10 @@ export function App() {
         // Asked on every connection: the address may not exist yet when the computer is still starting.
         fetch('/info')
           .then((r) => r.json())
-          .then((info: { addresses: string[]; backgrounds: string[] }) => {
+          .then((info: { addresses: string[]; backgrounds: string[]; canExit?: boolean }) => {
             setAddress(info.addresses[0] ?? '');
-            setBackgrounds(info.backgrounds);
+            setBackgrounds(info.backgrounds ?? []);
+            setCanExit(info.canExit ?? false);
           })
           .catch(() => {});
       };
@@ -78,6 +93,7 @@ export function App() {
           state.bestTrip = Infinity;
           if (!message.phone) {
             state.joints = {};
+            state.steady = smoother();
             setSeen(false);
           }
         } else if (message.type === 'control') {
@@ -91,7 +107,12 @@ export function App() {
             state.offset = clockOffset(message.sentAt, message.t, now);
           }
         } else if (message.type === 'pose') {
-          state.joints = message.joints;
+          state.joints = state.steady(message.joints, message.t);
+          for (const side of ['left', 'right'] as const) {
+            if (!message.punched[side]) continue;
+            state.swung[side] = now;
+            state.lastSpeed = message.speed[side];
+          }
           state.hips = hipY(message) ?? state.hips;
           setSeen(Object.keys(message.joints).length > 0);
           const at = message.t - state.offset;
@@ -102,12 +123,17 @@ export function App() {
             push(timings.current.bridge, message.bridgeMs);
             push(timings.current.wifi, Math.max(0, now - (message.sentAt - state.offset)));
           }
+          const slow = state.orbs.find((o) => isTooSlow(o, message, at));
+          if (slow && slow.id !== state.slowId) {
+            state.slowId = slow.id;
+            state.flashes.push({ x: slow.x, y: slow.y, at: now, orb: slow, text: 'Too slow' });
+          }
           const orb = state.orbs.find((o) => judge(o, message, at));
           if (!orb) return;
           const grade = judge(orb, message, at)!;
           state.orbs = state.orbs.filter((o) => o !== orb);
-          state.flashes.push({ x: orb.x, y: orb.y, at: now, text: grade === 'perfect' ? 'Perfect' : 'Good' });
-          setScore((s) => addResult(s, grade));
+          state.flashes.push({ x: orb.x, y: orb.y, at: now, orb, text: grade === 'perfect' ? 'Perfect' : 'Good' });
+          setScore((s) => addResult(s, grade, orb.kind));
         }
       };
     };
@@ -132,7 +158,7 @@ export function App() {
       timings.current.frames = 0;
       const a = median(onPhone);
       const b = median(wifi);
-      setDelay(onPhone.length === 0 ? '' : `Delay ${Math.round(a + b)} ms (phone ${Math.round(a)}: camera ${median(camera)}, tracking ${median(pose)}, app ${median(bridge)}; Wi-Fi ${Math.round(b)}) · TV ${frames} fps`);
+      setDelay(onPhone.length === 0 ? '' : `Delay ${Math.round(a + b)} ms (phone ${Math.round(a)}: camera ${median(camera)}, tracking ${median(pose)}, app ${median(bridge)}; Wi-Fi ${Math.round(b)}) · TV ${frames} fps · last punch speed ${game.current.lastSpeed.toFixed(1)}`);
     }, 1000);
     return () => clearInterval(report);
   }, []);
@@ -159,13 +185,16 @@ export function App() {
         if (missed.length > 0) {
           state.orbs = state.orbs.filter((o) => !missed.includes(o));
           for (const o of missed) {
-            state.flashes.push({ x: o.x, y: o.y, at: now, text: 'Miss' });
+            state.flashes.push({ x: o.x, y: o.y, at: now, orb: o, text: 'Miss' });
             setScore((s) => addResult(s, 'miss'));
           }
         }
       }
       state.flashes = state.flashes.filter((f) => now - f.at < 1000);
-      if (canvas.current) draw(canvas.current, state.joints, state.orbs, state.flashes, now);
+      // A swinging glove faces the screen.
+      const facing = (at: number) => (now - at < FACING_MS ? 1 : 0);
+      const forward = { left: facing(state.swung.left), right: facing(state.swung.right) };
+      if (canvas.current) draw(canvas.current, state.joints, forward, state.orbs, state.flashes, now);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -191,6 +220,24 @@ export function App() {
     game.current.startedAt = null;
     game.current.orbs = [];
     setPlaying(false);
+  };
+
+  // A TV remote's left and right arrows move between the buttons; its centre button presses them.
+  useEffect(() => {
+    const move = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const buttons = [...document.querySelectorAll('button')];
+      const step = event.key === 'ArrowRight' ? 1 : -1;
+      const next = buttons.indexOf(document.activeElement as HTMLButtonElement) + step;
+      buttons[Math.min(buttons.length - 1, Math.max(0, next))]?.focus();
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', move);
+    return () => window.removeEventListener('keydown', move);
+  }, []);
+
+  const exit = () => {
+    fetch('/exit', { method: 'POST', headers: { 'x-orb': 'exit' } }).catch(() => {});
   };
 
   controls.current = { start, stop };
@@ -219,11 +266,15 @@ export function App() {
         {connected && !phone && (
           <p>
             In the phone app, enter <b>{address || 'this computer’s address'}</b> and tap Connect
-            (port {PORT}). Over a USB cable, use <b>localhost</b>.
+            (port {PORT}).
+            {/* A TV stick or Pi shows its own page, and has no cable to the phone. */}
+            {!canExit && <> Over a USB cable, use <b>localhost</b>.</>}
           </p>
         )}
         {phone && !seen && <p>Phone connected. Step back until your shoulders are in view.</p>}
-        <button onClick={playing ? stop : start}>{playing ? 'Stop' : 'Start'}</button>
+        <button autoFocus onClick={playing ? stop : start}>{playing ? 'Stop' : 'Start'}</button>
+        {/* Hidden during a game, so it is not pressed by mistake. */}
+        {canExit && !playing && <button className="exit" onClick={exit}>Exit</button>}
       </div>
     </>
   );

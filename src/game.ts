@@ -112,3 +112,16 @@ export function wristPoints(landmarks: number[], size: Size): Point[] {
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
+
+/**
+ * Shoulder width in view pixels, including how much nearer one shoulder is than the other. Measuring
+ * only what the camera sees would shrink it whenever the player turns into a boxing stance.
+ * `depths` are fractions of the view width.
+ */
+export function shoulderWidth(landmarks: number[], depths: number[], size: Size): number | null {
+  const left = toPoint(landmarks, LM.leftShoulder, size);
+  const right = toPoint(landmarks, LM.rightShoulder, size);
+  if (!left || !right) return null;
+  const deep = ((depths[LM.leftShoulder] ?? 0) - (depths[LM.rightShoulder] ?? 0)) * size.width;
+  return Math.hypot(left.x - right.x, left.y - right.y, deep);
+}

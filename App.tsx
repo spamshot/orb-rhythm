@@ -7,7 +7,7 @@ import { PoseCamera, type Lens, type PoseEvent } from './modules/pose-camera';
 import { estimateDistance, isInside, LM, nextTarget, toPoint, type Point, type Size } from './src/game';
 import { Overlay } from './src/Overlay';
 import { useTvLink } from './src/tvLink';
-import { hasPunched, newArm, PUNCH_SPOTS, readArm, SIDES, track } from './src/punch';
+import { hasPunched, MIN_SPEED, newArm, PUNCH_SPOTS, readArm, SIDES, track } from './src/punch';
 
 type Frame = { landmarks: number[]; target: Point | null };
 
@@ -31,7 +31,7 @@ export default function App() {
   const tv = useTvLink(host);
   const [lens, setLens] = useState<Lens>('front');
   const [lenses, setLenses] = useState<Lens[]>(['front']);
-  const [reach, setReach] = useState({ left: 0, right: 0 });
+  const [armReadings, setArmReadings] = useState({ left: 0, right: 0 });
   const arms = useRef({ left: newArm(), right: newArm() });
 
   const target = useRef<Point | null>(null);
@@ -71,13 +71,13 @@ export default function App() {
       meters === null ? null : distance.current === null ? meters : distance.current * 0.8 + meters * 0.2;
     if (!onTv) setFeet(distance.current === null ? null : distance.current * 3.281);
 
-    const reaches = { left: 0, right: 0 };
+    const readings = { left: 0, right: 0 };
     for (const side of SIDES) {
       const value = readArm(landmarks, depths, size, side);
-      reaches[side] = value?.reach ?? 0;
+      readings[side] = value?.extend ?? 0;
       arms.current[side] = track(arms.current[side], value, now);
     }
-    if (!onTv) setReach(reaches);
+    if (!onTv) setArmReadings(readings);
 
     tv.send(
       landmarks,
@@ -85,12 +85,14 @@ export default function App() {
       {
         t: capturedAt,
         punched: { left: hasPunched(arms.current.left, now), right: hasPunched(arms.current.right, now) },
+        speed: { left: arms.current.left.speed, right: arms.current.right.speed },
         punchMode,
         poseMs: inferenceMs,
         cameraMs: Math.max(0, emittedAt - inferenceMs - capturedAt),
         bridgeMs: Math.max(0, now - emittedAt),
       },
       lens === 'backWide',
+      depths,
     );
     // With a TV connected, the orbs and the score live there.
     if (host) {
@@ -104,7 +106,7 @@ export default function App() {
     // In punch mode the wrist must be in the circle and have just been thrust forward.
     const hitBy = current && SIDES.find((side) => {
       const wrist = toPoint(landmarks, side === 'left' ? LM.leftWrist : LM.rightWrist, size);
-      return wrist && isInside(wrist, current, radius) && (!punchMode || hasPunched(arms.current[side], now));
+      return wrist && isInside(wrist, current, radius) && (!punchMode || (hasPunched(arms.current[side], now) && arms.current[side].speed >= MIN_SPEED));
     });
     if (current && hitBy) {
       arms.current[hitBy] = newArm();
@@ -156,7 +158,7 @@ export default function App() {
         </Text>
         {punchMode && (
           <Text style={styles.text}>
-            reach L {reach.left.toFixed(1)} · R {reach.right.toFixed(1)}
+            arm L {armReadings.left.toFixed(1)} · R {armReadings.right.toFixed(1)}
           </Text>
         )}
         <Pressable

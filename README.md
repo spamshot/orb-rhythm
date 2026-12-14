@@ -2,14 +2,7 @@
 
 A no-headset fitness rhythm game: the phone tracks you with its camera, the TV shows the orbs.
 
-## Current step: Phase 1 camera test
-
-The front camera shows a skeleton overlay. Hit the pink circle with either wrist.
-The screen shows hits, frames per second, pose time and time to the last hit.
-
-- `modules/pose-camera/` - local Expo module (Kotlin, CameraX + ML Kit Pose), Android only
-- `src/game.ts` - hit and target logic
-- `App.tsx` - camera screen
+Punch the balloons and boxes on the beat. Status, rules and how it works are in [BUILD.md](BUILD.md).
 
 ## Play on the TV
 
@@ -32,12 +25,13 @@ screen on boot. No PC is needed to play. To install or update it:
 
     .\deploy\deploy-pi.ps1 -Pi user@pi-address
 
-Then enter the Pi's address (shown on the TV) in the phone app.
+Then enter the Pi's address (shown on the TV) in the phone app. **Exit** on the Pi's screen (needs a mouse,
+hidden during a game) closes the game to the desktop; the **Orb Rhythm** desktop icon opens it again.
 
 ## To look at
 
-- **Orb hit box:** review how a hit is detected. Today only the wrist point counts (not the hand or fist),
-  and it has to be inside the circle (radius is 9% of screen width). See `App.tsx` and `src/game.ts`.
+- **Hit box:** on the TV a hit counts when the middle of the wrist, where the glove is drawn, is inside the circle (`HIT_RADIUS` in
+  `shared/rules.ts`). The phone on its own does the same, see `App.tsx` and `src/game.ts`.
 
 ## Run on an Android phone
 

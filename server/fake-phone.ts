@@ -18,7 +18,9 @@ socket.on('open', () => {
     // The left hand stays on one spot for two seconds, then moves to the next.
     const spot = PUNCH_SPOTS[Math.floor(frame++ / 40) % PUNCH_SPOTS.length];
     const pose: PoseMessage = {
-      type: 'pose', t: Date.now(), sentAt: Date.now(), poseMs: 0, cameraMs: 0, bridgeMs: 0, punchMode: true, punched: { left: true, right: true },
+      type: 'pose', t: Date.now(), sentAt: Date.now(), poseMs: 0, cameraMs: 0, bridgeMs: 0, punchMode: true, // The left fist punches during the second half of each spot.
+      punched: { left: frame % 40 > 20, right: false },
+      speed: { left: 6, right: 0 },
       joints: {
         11: { x: -0.5, y: 0 }, 12: { x: 0.5, y: 0 }, 13: { x: -0.9, y: 0.4 }, 14: { x: 0.9, y: 0.4 },
         15: spot, 16: { x: 1, y: -0.05 }, 23: { x: -0.35, y: 1.3 }, 24: { x: 0.35, y: 1.3 },

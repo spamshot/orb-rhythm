@@ -47,3 +47,6 @@ tv/dist/
 modules/**/build/
 
 deploy/dist/
+
+# Background art: kept local until we know it can be shared
+tv/public/backgrounds/

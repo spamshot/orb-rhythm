@@ -11,6 +11,13 @@ export type PoseMessage = {
   type: 'pose';
   /** When the camera frame was taken, on the phone's clock (ms). */
   t: number;
+  /** When the message left the phone, on the same clock. */
+  sentAt: number;
+  /** How long body tracking took for this frame. */
+  poseMs: number;
+  /** How old the frame was when tracking began, and how long the result took to reach JavaScript. */
+  cameraMs: number;
+  bridgeMs: number;
   joints: Joints;
   punched: { left: boolean; right: boolean };
   punchMode: boolean;

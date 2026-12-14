@@ -3,7 +3,7 @@
  * For home use: there is no pairing or sign-in yet, so anyone on the network can connect.
  */
 
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
@@ -12,7 +12,20 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { PORT, type PeersMessage } from '../shared/protocol.ts';
 
 const root = join(import.meta.dirname, '..', 'tv', 'dist');
-const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const types: Record<string, string> = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+};
+
+/** Whatever images are in tv/public/backgrounds when the page is built. */
+const backgrounds = () => {
+  const folder = join(root, 'backgrounds');
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .filter((name) => types[extname(name).toLowerCase()]?.startsWith('image/'))
+    .sort()
+    .map((name) => `/backgrounds/${encodeURIComponent(name)}`);
+};
 
 // Read each time: at boot the server can start before Wi-Fi has an address.
 const addresses = () =>
@@ -21,11 +34,20 @@ const addresses = () =>
     .filter((a) => a.family === 'IPv4' && !a.internal)
     .map((a) => a.address);
 
+/** A badly encoded address must not stop the server. */
+function safeDecode(path: string) {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 const http = createServer((request, response) => {
-  const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+  const path = safeDecode(new URL(request.url ?? '/', 'http://localhost').pathname);
   if (path === '/info') {
     response.writeHead(200, { 'Content-Type': 'application/json' });
-    response.end(JSON.stringify({ addresses: addresses() }));
+    response.end(JSON.stringify({ addresses: addresses(), backgrounds: backgrounds() }));
     return;
   }
 
@@ -34,7 +56,7 @@ const http = createServer((request, response) => {
     response.writeHead(404).end('Not found. Did you run "npm run tv:build"?');
     return;
   }
-  response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' });
+  response.writeHead(200, { 'Content-Type': types[extname(file).toLowerCase()] ?? 'application/octet-stream' });
   createReadStream(file).pipe(response);
 });
 

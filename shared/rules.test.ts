@@ -11,7 +11,7 @@ const orb: Orb = { id: 0, beatAt: 10000, x: 1, y: 0 };
 
 function pose(punched = true, punchMode = true, x = 1): PoseMessage {
   return {
-    type: 'pose', t: 0, punchMode,
+    type: 'pose', t: 0, sentAt: 0, poseMs: 0, cameraMs: 0, bridgeMs: 0, punchMode,
     joints: { [LM.leftWrist]: { x, y: 0 } },
     punched: { left: punched, right: false },
   };
@@ -37,8 +37,8 @@ test('judge needs the wrist in the orb, and a punch in punch mode', () => {
 });
 
 test('misses wait for the hit window and the network', () => {
-  assert.equal(isMissed(orb, 10400), false);
-  assert.equal(isMissed(orb, 10600), true);
+  assert.equal(isMissed(orb, 10600), false);
+  assert.equal(isMissed(orb, 10700), true);
 });
 
 test('combos multiply points and a miss resets them', () => {

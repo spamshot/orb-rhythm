@@ -46,13 +46,13 @@ export function useTvLink(host: string | null) {
     };
   }, [host]);
 
-  const send = (landmarks: number[], size: Size, message: Omit<PoseMessage, 'type' | 'joints'>, flip: boolean) => {
+  const send = (landmarks: number[], size: Size, message: Omit<PoseMessage, 'type' | 'joints' | 'sentAt'>, flip: boolean) => {
     const ws = socket.current;
     if (ws?.readyState !== WebSocket.OPEN) return;
     const body = toBody(landmarks, size, anchor.current, flip);
     anchor.current = body.anchor;
     const joints: Joints = body.joints;
-    ws.send(JSON.stringify({ type: 'pose', ...message, joints } satisfies PoseMessage));
+    ws.send(JSON.stringify({ type: 'pose', ...message, sentAt: Date.now(), joints } satisfies PoseMessage));
   };
 
   const setGame = (next: boolean) => {

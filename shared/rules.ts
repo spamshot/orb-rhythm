@@ -13,7 +13,7 @@ export const LEAD_MS = 1500;
 export const PERFECT_MS = 120;
 export const GOOD_MS = 300;
 /** Extra wait before calling a miss, so a hit still on the network is not thrown away. */
-export const NETWORK_GRACE_MS = 200;
+export const NETWORK_GRACE_MS = 350;
 /** In shoulder widths. */
 export const HIT_RADIUS = 0.4;
 export const DEFAULT_HIP_Y = 1.3;

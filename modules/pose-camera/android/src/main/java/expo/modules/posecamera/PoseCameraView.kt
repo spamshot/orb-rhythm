@@ -3,9 +3,13 @@ package expo.modules.posecamera
 import android.content.Context
 import android.os.SystemClock
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CaptureRequest
 import android.util.Size
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -45,6 +49,7 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
   private val detector = PoseDetection.getClient(
     PoseDetectorOptions.Builder()
       .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+      .setPreferredHardwareConfigs(PoseDetectorOptions.CPU_GPU)
       .build()
   )
   private var cameraProvider: ProcessCameraProvider? = null
@@ -76,11 +81,7 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
           .setResolutionSelector(selector(Size(1280, 960)))
           .build()
           .also { it.setSurfaceProvider(previewView.surfaceProvider) }
-        val analysis = ImageAnalysis.Builder()
-          .setResolutionSelector(selector(Size(640, 480)))
-          .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-          .build()
-          .also { it.setAnalyzer(analysisExecutor, ::analyze) }
+        val analysis = analysisUseCase()
 
         cameraProvider = provider
         useCases = preview to analysis
@@ -128,6 +129,7 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
     val minZoom = camera.cameraInfo.zoomState.value?.minZoomRatio ?: 1f
     val zoom = if (lens == "front") 1f else minZoom
     camera.cameraControl.setZoomRatio(zoom)
+    favourSpeed(camera)
     mirrored = !back
     focalRatio = readFocalRatio(Camera2CameraInfo.from(camera.cameraInfo)) * zoom
   }
@@ -141,6 +143,32 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
       "frontWide".takeIf { hasWide(CameraSelector.DEFAULT_FRONT_CAMERA) },
       "backWide".takeIf { hasWide(CameraSelector.DEFAULT_BACK_CAMERA) },
     )
+  }
+
+  /** A small image tracks faster; 480x360 is the least ML Kit recommends for body tracking. */
+  private fun analysisUseCase(): ImageAnalysis {
+    val builder = ImageAnalysis.Builder()
+      .setResolutionSelector(selector(Size(480, 360)))
+      .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+    return builder.build().also { it.setAnalyzer(analysisExecutor, ::analyze) }
+  }
+
+  /**
+   * Trades picture quality for speed: the fastest frame rate up to 60, and none of the camera's
+   * extra processing. Faster frames pass through the camera sooner.
+   */
+  @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
+  private fun favourSpeed(camera: Camera) {
+    val fps = Camera2CameraInfo.from(camera.cameraInfo)
+      .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+      ?.filter { it.upper <= 60 }
+      ?.maxWithOrNull(compareBy({ it.upper }, { it.lower }))
+    val options = CaptureRequestOptions.Builder()
+      .setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_OFF)
+      .setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF)
+      .setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+    if (fps != null) options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps)
+    Camera2CameraControl.from(camera.cameraControl).setCaptureRequestOptions(options.build())
   }
 
   private fun selector(size: Size) = ResolutionSelector.Builder()
@@ -162,10 +190,12 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
     val imageWidth = if (sideways) proxy.height else proxy.width
     val imageHeight = if (sideways) proxy.width else proxy.height
     val startedAt = SystemClock.elapsedRealtime()
+    // Wall-clock time the sensor took this frame, which is what the TV judges timing by.
+    val capturedAt = System.currentTimeMillis() - frameAgeMs(proxy.imageInfo.timestamp)
 
     detector.process(InputImage.fromMediaImage(media, rotation))
       .addOnSuccessListener { pose ->
-        emit(pose, imageWidth, imageHeight, SystemClock.elapsedRealtime() - startedAt)
+        emit(pose, imageWidth, imageHeight, SystemClock.elapsedRealtime() - startedAt, capturedAt)
       }
       .addOnFailureListener { e ->
         onCameraError(mapOf("message" to (e.message ?: e.toString())))
@@ -173,11 +203,17 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
       .addOnCompleteListener { proxy.close() }
   }
 
+  /** Frame timestamps use one of two clocks depending on the camera; pick the one that makes sense. */
+  private fun frameAgeMs(timestampNanos: Long): Long =
+    listOf(SystemClock.elapsedRealtimeNanos(), System.nanoTime())
+      .map { (it - timestampNanos) / 1_000_000 }
+      .firstOrNull { it in 0..1000 } ?: 0
+
   /**
    * Sends landmarks as a flat [x, y, likelihood] list, with x and y as fractions of this view and
    * x mirrored to match the front camera preview.
    */
-  private fun emit(pose: Pose, imageWidth: Int, imageHeight: Int, inferenceMs: Long) {
+  private fun emit(pose: Pose, imageWidth: Int, imageHeight: Int, inferenceMs: Long, capturedAt: Long) {
     val viewWidth = width.toFloat()
     val viewHeight = height.toFloat()
     if (released || viewWidth == 0f || viewHeight == 0f) return
@@ -201,7 +237,7 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     // Focal length in view pixels, as a fraction of view height, for estimating distance.
     val focal = focalRatio * max(imageWidth, imageHeight) * scale / viewHeight
-    onPose(mapOf("lenses" to lenses, "focal" to focal.toDouble(), "landmarks" to values.toList(), "depths" to depths.toList(), "inferenceMs" to inferenceMs.toInt()))
+    onPose(mapOf("lenses" to lenses, "focal" to focal.toDouble(), "landmarks" to values.toList(), "depths" to depths.toList(), "inferenceMs" to inferenceMs.toInt(), "capturedAt" to capturedAt.toDouble(), "emittedAt" to System.currentTimeMillis().toDouble()))
   }
 
   fun release() {

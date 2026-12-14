@@ -51,7 +51,7 @@ export default function App() {
   const radius = size.width * 0.09;
 
   const onPose = ({ nativeEvent }: { nativeEvent: PoseEvent }) => {
-    const { landmarks, depths, focal, inferenceMs } = nativeEvent;
+    const { landmarks, depths, focal, inferenceMs, capturedAt, emittedAt } = nativeEvent;
     if (nativeEvent.lenses.length !== lenses.length) setLenses(nativeEvent.lenses);
     const now = Date.now();
 
@@ -62,11 +62,14 @@ export default function App() {
       counter.current = { frames: 0, since: now };
     }
 
+    // With the TV connected the phone only tracks and sends: redrawing this screen would slow that down.
+    const onTv = tv.status === 'connected';
+
     // Smoothed so the reading does not jitter from frame to frame.
     const meters = estimateDistance(landmarks, size, focal);
     distance.current =
       meters === null ? null : distance.current === null ? meters : distance.current * 0.8 + meters * 0.2;
-    setFeet(distance.current === null ? null : distance.current * 3.281);
+    if (!onTv) setFeet(distance.current === null ? null : distance.current * 3.281);
 
     const reaches = { left: 0, right: 0 };
     for (const side of SIDES) {
@@ -74,22 +77,26 @@ export default function App() {
       reaches[side] = value?.reach ?? 0;
       arms.current[side] = track(arms.current[side], value, now);
     }
-    setReach(reaches);
+    if (!onTv) setReach(reaches);
 
     tv.send(
       landmarks,
       size,
       {
-        t: now - inferenceMs,
+        t: capturedAt,
         punched: { left: hasPunched(arms.current.left, now), right: hasPunched(arms.current.right, now) },
         punchMode,
+        poseMs: inferenceMs,
+        cameraMs: Math.max(0, emittedAt - inferenceMs - capturedAt),
+        bridgeMs: Math.max(0, now - emittedAt),
       },
       lens === 'backWide',
     );
     // With a TV connected, the orbs and the score live there.
     if (host) {
       target.current = null;
-      setFrame({ landmarks, target: null });
+      // Clear the skeleton once, then leave the screen alone.
+      setFrame((f) => (onTv ? (f.landmarks.length === 0 ? f : { landmarks: [], target: null }) : { landmarks, target: null }));
       return;
     }
 

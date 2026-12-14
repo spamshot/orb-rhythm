@@ -14,6 +14,10 @@ export type PoseEvent = {
   /** Camera focal length as a fraction of view height, or 0 if unknown. */
   focal: number;
   inferenceMs: number;
+  /** When the frame was taken, in ms since 1970 on the phone's clock. */
+  capturedAt: number;
+  /** When the native side handed over the result, same clock. */
+  emittedAt: number;
 };
 
 export type PoseCameraProps = ViewProps & {

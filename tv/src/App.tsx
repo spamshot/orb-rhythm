@@ -5,6 +5,7 @@ import {
   addResult, BEAT_MS, clockOffset, DEFAULT_HIP_Y, hipY, isMissed, judge, LEAD_MS, makeOrb, newScore,
   type Orb,
 } from '../../shared/rules.ts';
+import { median, push } from './delay.ts';
 import { draw, type Flash } from './draw.ts';
 
 /** Everything that changes many times a second lives here, outside React state. */
@@ -35,7 +36,11 @@ export function App() {
   const [playing, setPlaying] = useState(false);
   const [seen, setSeen] = useState(false);
   const [address, setAddress] = useState('');
+  const [backgrounds, setBackgrounds] = useState<string[]>([]);
+  const [round, setRound] = useState(0);
   const link = useRef<WebSocket | null>(null);
+  const timings = useRef({ phone: [] as number[], wifi: [] as number[], pose: [] as number[], camera: [] as number[], bridge: [] as number[], frames: 0 });
+  const [delay, setDelay] = useState('');
   // The socket handler is created once, so it reaches the latest start and stop through a ref.
   const controls = useRef({ start: () => {}, stop: () => {} });
 
@@ -52,7 +57,10 @@ export function App() {
         // Asked on every connection: the address may not exist yet when the computer is still starting.
         fetch('/info')
           .then((r) => r.json())
-          .then((info: { addresses: string[] }) => setAddress(info.addresses[0] ?? ''))
+          .then((info: { addresses: string[]; backgrounds: string[] }) => {
+            setAddress(info.addresses[0] ?? '');
+            setBackgrounds(info.backgrounds);
+          })
           .catch(() => {});
       };
       socket.onclose = (event) => {
@@ -87,6 +95,13 @@ export function App() {
           state.hips = hipY(message) ?? state.hips;
           setSeen(Object.keys(message.joints).length > 0);
           const at = message.t - state.offset;
+          if (state.bestTrip < Infinity) {
+            push(timings.current.phone, message.sentAt - message.t);
+            push(timings.current.pose, message.poseMs);
+            push(timings.current.camera, message.cameraMs);
+            push(timings.current.bridge, message.bridgeMs);
+            push(timings.current.wifi, Math.max(0, now - (message.sentAt - state.offset)));
+          }
           const orb = state.orbs.find((o) => judge(o, message, at));
           if (!orb) return;
           const grade = judge(orb, message, at)!;
@@ -112,8 +127,20 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const report = window.setInterval(() => {
+      const { phone: onPhone, wifi, pose, camera, bridge, frames } = timings.current;
+      timings.current.frames = 0;
+      const a = median(onPhone);
+      const b = median(wifi);
+      setDelay(onPhone.length === 0 ? '' : `Delay ${Math.round(a + b)} ms (phone ${Math.round(a)}: camera ${median(camera)}, tracking ${median(pose)}, app ${median(bridge)}; Wi-Fi ${Math.round(b)}) · TV ${frames} fps`);
+    }, 1000);
+    return () => clearInterval(report);
+  }, []);
+
+  useEffect(() => {
     let frame = 0;
     const tick = () => {
+      timings.current.frames += 1;
       const state = game.current;
       const now = Date.now();
       if (state.startedAt !== null) {
@@ -156,6 +183,7 @@ export function App() {
     state.nextId = 0;
     state.orbs = [];
     setScore(newScore());
+    setRound((r) => r + 1);
     setPlaying(true);
   };
 
@@ -173,14 +201,19 @@ export function App() {
     if (link.current?.readyState === WebSocket.OPEN) link.current.send(JSON.stringify(message));
   }, [playing, phone]);
 
+  // Each game moves on to the next image.
+  const background = backgrounds[Math.max(0, round - 1) % backgrounds.length];
+
   return (
     <>
+      {background && <div className="backdrop" style={{ backgroundImage: `url("${background}")` }} />}
       <canvas ref={canvas} />
       <div className="hud">
         <div className="points">{score.points}</div>
         <div>Combo {score.combo} · Best {score.bestCombo}</div>
         <div>Hits {score.hits} · Misses {score.misses}</div>
       </div>
+      {phone && <div className="delay">{delay}</div>}
       <div className="panel">
         {!connected && <p>Cannot reach the game server. If this page is open twice, close the other one.</p>}
         {connected && !phone && (

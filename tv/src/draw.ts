@@ -18,7 +18,8 @@ const BALLOONS = [
 ] as const;
 const MAX_WIDTH = 960;
 
-export function draw(canvas: HTMLCanvasElement, joints: Joints, forward: Forward, orbs: Orb[], flashes: Flash[], now: number) {
+/** Sizes and clears the canvas, and maps body units onto it. Shared by both games. */
+export function prepare(canvas: HTMLCanvasElement) {
   // Drawn small and stretched by the browser: a Raspberry Pi cannot repaint a large screen quickly.
   const scale = Math.min(1, MAX_WIDTH / canvas.clientWidth);
   const width = Math.round(canvas.clientWidth * scale);
@@ -30,8 +31,18 @@ export function draw(canvas: HTMLCanvasElement, joints: Joints, forward: Forward
     canvas.height = height;
   }
   context.clearRect(0, 0, width, height);
-  const unit = Math.min(width / 6, height / 5);
-  const screen = (p: Point) => ({ x: width / 2 + p.x * unit, y: height * 0.45 + p.y * unit });
+  const unit = unitSize(width, height);
+  const screen = (p: Point) => ({ x: width / 2 + p.x * unit, y: height * CHEST + p.y * unit });
+  return { context, unit, screen };
+}
+
+/** How many pixels one shoulder width takes up. */
+export const unitSize = (width: number, height: number) => Math.min(width / 6, height / 5);
+/** How far down the screen the middle of the shoulders is drawn. */
+export const CHEST = 0.45;
+
+export function draw(canvas: HTMLCanvasElement, joints: Joints, forward: Forward, orbs: Orb[], flashes: Flash[], now: number) {
+  const { context, unit, screen } = prepare(canvas);
 
   for (const orb of orbs) {
     const progress = 1 - (orb.beatAt - now) / LEAD_MS;
@@ -256,7 +267,7 @@ function breakBox(context: CanvasRenderingContext2D, at: Point, age: number, uni
   context.globalAlpha = 1;
 }
 
-function glow(context: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
+export function glow(context: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
   const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
   gradient.addColorStop(0, color);
   gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');

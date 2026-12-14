@@ -8,6 +8,9 @@ you punch to the beat. Working name. Last updated 2026-12-14.
 **The target is Google TV**: most players have a TV stick, not a Raspberry Pi. No stick is on hand to test
 with yet, so new work is built and tried on the Pi. Both show the same page (`tv/`), so it carries over.
 
+The TV opens on a game menu with two games, Boxing and Syrup Slice. Both run on the Pi with a real
+player. Syrup Slice still needs tuning checks, see **To check**.
+
 Playable end to end with a Pixel 9 Pro as the controller and a Raspberry Pi 4 on the TV. The Google TV app
 (`tv-app/`) builds and its server has been tested on a phone, but it has not been run on a TV yet.
 There is no music, only a metronome click.
@@ -31,11 +34,21 @@ There is no music, only a metronome click.
 | 5. Backend and quality | Node API, Postgres, leaderboard, AWS | Not started |
 | | Unit tests for scoring and detection | Done, run by hand |
 | | GitHub Actions | Not started |
+| Games | Menu, picked by hand, remote or mouse | Done, first play on the Pi looked good |
+| | Syrup Slice, the pancake and waffle slicing game | Done, first play on the Pi looked good |
 | Google TV app | Runs the game and server on the TV, remote control | Built, not yet tried on a TV |
 | 6. Raspberry Pi console | Full screen on boot, no PC needed | Done, used for testing |
 | 7. Show it off | README with GIF, portfolio page, resume | Not started |
 
 ## How it plays
+
+### Menu
+
+Hold a hand on a card for 1.2 s, or use the remote or mouse. The cards sit at chest height and wide
+apart, so a resting guard does not touch them. The same works on **Start**, **Play again** and **Games**
+whenever no game is running. The phone's Start button plays the last game.
+
+### Boxing
 
 - A target appears 1.5 s before its beat: a balloon, or every fourth time a box worth double. Tempo is
   90 BPM with one target every 5 beats.
@@ -47,7 +60,18 @@ There is no music, only a metronome click.
   timing window is open.
 - The gloves (red left, blue right) sit side-on and face the screen on each detected swing.
 - Balloons pop and boxes break. The figure itself is not drawn, only the gloves.
-- Start and Stop are on both the TV and the phone. **Exit** on the Pi's screen closes to the desktop.
+- Start and Stop are on both the TV and the phone. **Exit**, on the menu of the Pi or Google TV, closes
+  the game.
+
+### Syrup Slice
+
+- Pancakes and waffles are tossed up for 60 seconds, more of them as the round goes on. Swipe a hand
+  through one to slice it (10 points). Every 10 in a row raises the multiplier, up to 4x.
+- A burnt one (black, cracked and smoking) costs 50 points and the combo. Leave it to fall.
+- Letting food fall ends the combo.
+- A swipe counts from 2.5 shoulder widths per second. In the recordings of standing in guard the wrists
+  stayed under 1 nine times in ten.
+- The phone needs no change: the TV works out swipes from the wrist positions.
 
 ## How it works
 
@@ -61,7 +85,9 @@ one phone and one TV; the newest connection wins.
 | Body coordinates, in shoulder widths | `src/body.ts`, `src/game.ts` |
 | Punch detection and speed | `src/punch.ts` |
 | Link to the TV | `src/tvLink.ts`, `shared/protocol.ts` |
-| Game rules and scoring | `shared/rules.ts` |
+| Boxing rules and scoring | `shared/rules.ts` |
+| Syrup Slice rules and scoring | `shared/slice.ts` |
+| Picking buttons by hand | `tv/src/hold.ts` |
 | Glove smoothing on the TV | `shared/smooth.ts` |
 | TV page and drawing | `tv/src/` |
 | Google TV app | `tv-app/` |
@@ -98,6 +124,9 @@ Tests and types:
     npm test
     npm run typecheck
 
+To try the TV page without a phone, start the server with `npm run tv`, then run
+`node server/fake-phone.ts` (punches), or add `slice` (swipes), `left` or `right` (holds a menu card).
+
 Google TV app, with `JAVA_HOME` on JDK 21 and `ANDROID_HOME` on the Android SDK:
 
     npm run tv:build
@@ -125,6 +154,11 @@ share them are confirmed.
 
 ## To check
 
+- Syrup Slice frame rate on the Pi: it read 18 fps just after a round started and 44 later, against 60 for
+  boxing.
+- Syrup Slice with a real player: whether the swipe speed, food size and pace feel right, and whether
+  tracking keeps up with fast arms.
+- The menu from across the room: whether holding a hand on a card is easy and never happens by accident.
 - Google TV: frame rate, delay, remote buttons and sound on a real device.
 - Fire TV: not tried. Sticks running Amazon's newer Vega OS cannot install Android apps.
 - Left punches may be missed more than right: replaying the recordings gave 7 and 6 left against 10 and
@@ -142,5 +176,10 @@ share them are confirmed.
 
 ## Open decisions
 
+- A webcam on the Pi instead of the phone. Speed test on the Pi 4 (2026-12-14, MediaPipe pose lite in
+  Chromium, a still photo, no camera): 8.5 fps and 116 ms a frame on the graphics chip, 5.5 fps on the
+  processor, against about 25 fps and 32 ms on the Pixel 9 Pro. Too slow for punches and swipes as tried.
+  Native tracking, a Pi 5 and AI add-on boards are untested.
+  **Decided: skip Pi-only play; the phone stays the camera.**
 - The game's name.
 - Whether an iOS controller ships at launch or after Android. The camera module is Android only.

@@ -1,4 +1,8 @@
-/** Pretends to be a phone, to try the TV page without one. It punches at most orb spots on every frame. */
+/**
+ * Pretends to be a phone, to try the TV page without one. By default it punches at orb spots. With
+ * `slice` it sweeps both hands back and forth, and with `left` or `right` it holds that hand on that
+ * side's menu card.
+ */
 
 import { WebSocket } from 'ws';
 
@@ -7,6 +11,18 @@ import { PUNCH_SPOTS } from '../src/punch.ts';
 
 const socket = new WebSocket(`ws://localhost:${PORT}/ws?role=phone`);
 let frame = 0;
+const act = process.argv[2];
+
+/** Where the hands are, when not punching. */
+function hands() {
+  if (act === 'slice') {
+    const sweep = Math.sin(Date.now() / 250) * 1.8;
+    return { 15: { x: sweep, y: -0.6 }, 16: { x: -sweep, y: 0 } };
+  }
+  if (act === 'left') return { 15: { x: -1.7, y: 0 }, 16: { x: 0.6, y: 1.6 } };
+  if (act === 'right') return { 15: { x: -0.6, y: 1.6 }, 16: { x: 1.7, y: 0 } };
+  return null;
+}
 
 socket.on('message', (data) => {
   const message = JSON.parse(data.toString()) as TvMessage;
@@ -23,7 +39,7 @@ socket.on('open', () => {
       speed: { left: 6, right: 0 },
       joints: {
         11: { x: -0.5, y: 0 }, 12: { x: 0.5, y: 0 }, 13: { x: -0.9, y: 0.4 }, 14: { x: 0.9, y: 0.4 },
-        15: spot, 16: { x: 1, y: -0.05 }, 23: { x: -0.35, y: 1.3 }, 24: { x: 0.35, y: 1.3 },
+        15: spot, 16: { x: 1, y: -0.05 }, ...hands(), 23: { x: -0.35, y: 1.3 }, 24: { x: 0.35, y: 1.3 },
         25: { x: -0.4, y: 2.2 }, 26: { x: 0.4, y: 2.2 },
       },
     };

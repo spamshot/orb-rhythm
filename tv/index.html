@@ -12,13 +12,29 @@
       /* Dimmed so the orbs and text stand out on bright pictures. */
       .backdrop::after { content: ''; position: absolute; inset: 0; background: rgba(8, 8, 24, 0.45); }
       body { color: #fff; font-family: system-ui, sans-serif; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); }
-      canvas { display: block; width: 100vw; height: 100vh; }
+      /* Above the buttons, so the player sees their hands on them; clicks pass through. */
+      canvas { display: block; position: relative; z-index: 1; pointer-events: none; width: 100vw; height: 100vh; }
       .hud { position: fixed; top: 24px; left: 32px; font-size: 24px; }
       .points { font-size: 72px; font-weight: 800; line-height: 1; }
       .delay { position: fixed; top: 24px; right: 32px; font-size: 22px; }
       .panel { position: fixed; bottom: 40px; left: 0; right: 0; text-align: center; font-size: 26px; }
       button { font: inherit; font-weight: 700; color: #fff; background: #db2777; border: 0; border-radius: 12px; padding: 16px 40px; cursor: pointer; }
       .exit { margin-left: 24px; background: #334155; }
+      .panel { z-index: 2; pointer-events: none; }
+      .panel button { pointer-events: auto; }
+      /* The menu's cards sit at chest height and wide apart: within reach, clear of a resting guard. */
+      .card { position: fixed; top: 45%; width: 36vh; height: 32vh; padding: 2vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vh; border-radius: 3vh; --hold: 0%; background: linear-gradient(to top, #f472b6 var(--hold), rgba(30, 27, 75, 0.85) var(--hold)); box-shadow: inset 0 0 0 0.6vh #db2777; }
+      .card.left { left: 50%; transform: translate(calc(-50% - 34vh), -50%); }
+      .card.right { left: 50%; transform: translate(calc(-50% + 34vh), -50%); }
+      .icon { width: 10vh; height: 10vh; }
+      .name { font-size: 4.5vh; }
+      .about { font-size: 2.4vh; font-weight: 400; }
+      .title { position: fixed; top: 6vh; left: 0; right: 0; text-align: center; font-size: 3vh; }
+      .title h1 { margin: 0; font-size: 9vh; }
+      .title p { margin: 1vh 0; }
+      .result { position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; font-size: 4vh; }
+      .result b { font-size: 13vh; line-height: 1.1; }
+      .panel p { margin: 0 0 16px; }
       /* So a TV remote shows which button it is on. */
       button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
       /* A TV stick lays the page out about 960 by 540, half the size of a computer screen. */

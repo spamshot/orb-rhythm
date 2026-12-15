@@ -102,7 +102,7 @@ const LEAN = 0.3;
  * punch is detected; then it faces the screen and grows. It never turns with the arm: the camera
  * cannot tell which way a forearm points well enough for that.
  */
-function drawGloves(
+export function drawGloves(
   context: CanvasRenderingContext2D, joints: Joints, forward: Forward, screen: ToScreen, unit: number,
 ) {
   // The nearer fist is drawn last, on top.

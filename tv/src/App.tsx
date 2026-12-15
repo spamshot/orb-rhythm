@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { PORT, type Joints, type PeersMessage, type PhoneMessage, type TvMessage } from '../../shared/protocol.ts';
+import { MIN_SPEED } from '../../src/punch.ts';
+import {
+  addLeak, addSquash, addWave, advance, LIVES, newField, punchAt, type Field,
+} from '../../shared/ants.ts';
+import {
+  PORT, type Joints, type PeersMessage, type PhoneMessage, type PoseMessage, type TvMessage,
+} from '../../shared/protocol.ts';
 import {
   addResult, BEAT_MS, clockOffset, DEFAULT_HIP_Y, hipY, isMissed, isTooSlow, judge, LEAD_MS, makeOrb, newScore,
   HANDS, type Orb,
@@ -12,6 +18,7 @@ import {
 import { smoother } from '../../shared/smooth.ts';
 import { median, push } from './delay.ts';
 import { draw, type Flash } from './draw.ts';
+import { drawAnts, type Banner, type Squash } from './drawAnts.ts';
 import { drawSlice, type Blades, type Cut, type Popup } from './drawSlice.ts';
 import { newHold, updateHold } from './hold.ts';
 
@@ -19,7 +26,10 @@ const FACING_MS = 120;
 /** No new tosses this close to the end, so the last ones can still be cut. */
 const LAST_TOSS_MS = 2000;
 
-type Mode = 'boxing' | 'slice';
+type Mode = 'boxing' | 'ants' | 'slice';
+/** Where the best Picnic Defense run is kept on this TV. */
+const BEST_KEY = 'orb.best.ants';
+type Best = { points: number; wave: number };
 /** Drawn here because a Raspberry Pi has no emoji font. */
 const GLOVE = (
   <svg className="icon" viewBox="0 0 48 48">
@@ -35,10 +45,35 @@ const WAFFLE = (
     <rect x="18" y="18" width="12" height="10" rx="2" fill="#fef08a" />
   </svg>
 );
-const GAMES: { mode: Mode; name: string; about: string; icon: ReactNode }[] = [
-  { mode: 'boxing', name: 'Boxing', about: 'Punch the targets on the beat', icon: GLOVE },
-  { mode: 'slice', name: 'Syrup Slice', about: 'Slice pancakes and waffles. Leave the burnt ones!', icon: WAFFLE },
+const ANT = (
+  <svg className="icon" viewBox="0 0 48 48">
+    <path d="M17 22 8 13M24 21V10M31 22l9-9M17 27 8 36M24 28v11M31 27l9 9M39 20l5-9M41 25l6-3" fill="none" stroke="#fca5a5" strokeWidth="3" strokeLinecap="round" />
+    <g fill="#b91c1c" stroke="#fecaca" strokeWidth="2">
+      <ellipse cx="13" cy="24" rx="11" ry="9" />
+      <ellipse cx="27" cy="24" rx="7" ry="6" />
+      <ellipse cx="38" cy="24" rx="8" ry="7" />
+    </g>
+  </svg>
+);
+/**
+ * In the order a remote's arrows move through them. Nothing sits in the middle at chest height, where
+ * a resting guard would pick it: the third card is up top, for a raised hand.
+ */
+const GAMES: { mode: Mode; place: 'left' | 'top' | 'right'; name: string; about: string; icon: ReactNode }[] = [
+  { mode: 'boxing', place: 'left', name: 'Boxing', about: 'Punch the targets on the beat', icon: GLOVE },
+  { mode: 'ants', place: 'top', name: 'Picnic Defense', about: 'Punch the ants before they reach the food', icon: ANT },
+  { mode: 'slice', place: 'right', name: 'Syrup Slice', about: 'Slice pancakes and waffles. Leave the burnt ones!', icon: WAFFLE },
 ];
+
+function loadBest(): Best {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BEST_KEY) ?? '') as Best;
+    if (Number.isFinite(saved.points) && Number.isFinite(saved.wave)) return saved;
+  } catch {
+    // Nothing saved yet, or storage is turned off.
+  }
+  return { points: 0, wave: 0 };
+}
 
 /** Everything that changes many times a second lives here, outside React state. */
 type Game = {
@@ -71,6 +106,12 @@ type Game = {
   /** The phone clock of the newest frame, and when it arrived. */
   seenAt: { phone: number; tv: number };
   hold: ReturnType<typeof newHold>;
+  /** Picnic Defense: the ants, what has been squashed and the number of each hand's punch. */
+  field: Field;
+  squashes: Squash[];
+  banner: Banner | null;
+  punching: { left: number; right: number };
+  punches: number;
 };
 
 const newGame = (): Game => ({
@@ -85,6 +126,7 @@ const newGame = (): Game => ({
   endsAt: 0, items: [], nextItem: 0, nextToss: 0, blades: { left: [], right: [] }, cuts: [], popups: [],
   seenAt: { phone: 0, tv: 0 },
   hold: newHold(),
+  field: newField(0), squashes: [], banner: null, punching: { left: 0, right: 0 }, punches: 0,
 });
 
 export function App() {
@@ -103,6 +145,11 @@ export function App() {
   const [backgrounds, setBackgrounds] = useState<string[]>([]);
   const [round, setRound] = useState(0);
   const [canExit, setCanExit] = useState(false);
+  const [antWave, setAntWave] = useState(0);
+  const [lives, setLives] = useState(LIVES);
+  const [best, setBest] = useState(loadBest);
+  /** The best before this run, to tell whether it was beaten. */
+  const [bestBefore, setBestBefore] = useState(0);
   const link = useRef<WebSocket | null>(null);
   const timings = useRef({ phone: [] as number[], wifi: [] as number[], pose: [] as number[], camera: [] as number[], bridge: [] as number[], frames: 0 });
   const [delay, setDelay] = useState('');
@@ -131,6 +178,28 @@ export function App() {
         setScore((s) => addSlice(s, item.food));
       }
     }
+  };
+
+  /** Lands whatever punches this frame holds on the ants under each fist. */
+  const hitAnts = (state: Game, pose: PoseMessage, now: number) => {
+    HANDS.forEach(({ side, wrist }, hand) => {
+      // Each new swing gets its own number, so that it hurts an ant only once.
+      if (!pose.punched[side]) state.punching[side] = 0;
+      else if (state.punching[side] === 0) state.punching[side] = ++state.punches;
+      const fist = pose.joints[wrist];
+      if (!fist || state.startedAt === null) return;
+      if (pose.punchMode && (!pose.punched[side] || pose.speed[side] < MIN_SPEED)) return;
+      // In touch mode there are no swings to number, so a resting fist counts again every half second.
+      const punch = pose.punchMode ? state.punching[side] : -2 - hand - 2 * Math.floor(now / 500);
+      const { field, struck } = punchAt(state.field, fist, side, punch, now);
+      state.field = field;
+      for (const ant of struck) {
+        const dead = ant.needs.length === 0;
+        state.squashes.push({ x: ant.x, y: ant.y, at: now, kind: ant.kind, dead, need: ant.needs[0], wrong: ant.wrong });
+        if (audio.current) dead ? splash(audio.current) : ant.wrong ? buzz(audio.current) : click(audio.current);
+        if (dead) setScore((s) => addSquash(s, ant.kind));
+      }
+    });
   };
 
   // The socket handler is created once, so it reaches the latest start and stop through a ref.
@@ -207,6 +276,10 @@ export function App() {
             cutFood(state, message.joints, message.t, now);
             return;
           }
+          if (state.screen === 'ants') {
+            hitAnts(state, message, now);
+            return;
+          }
           const slow = state.orbs.find((o) => isTooSlow(o, message, at));
           if (slow && slow.id !== state.slowId) {
             state.slowId = slow.id;
@@ -253,6 +326,8 @@ export function App() {
       timings.current.frames += 1;
       const state = game.current;
       const now = Date.now();
+      // Read before the game can end below: the buttons it brings up are not on the page until later.
+      const idle = state.startedAt === null;
       if (state.screen === 'boxing' && state.startedAt !== null) {
         // Add the next orb once it is due to appear.
         let orb = makeOrb(state.nextId, state.startedAt, state.hips);
@@ -295,6 +370,28 @@ export function App() {
           setFinished(true);
         }
       }
+      if (state.screen === 'ants' && state.startedAt !== null) {
+        const step = advance(state.field, now);
+        if (step.field.wave > state.field.wave) state.banner = { text: `Wave ${step.field.wave}`, at: now };
+        state.field = step.field;
+        if (step.leaked > 0) {
+          if (audio.current) buzz(audio.current);
+          setScore((s) => addLeak(s, step.leaked));
+        }
+        const { cleared } = step;
+        if (cleared !== null) {
+          state.banner = { text: `Wave ${cleared} cleared!`, at: now };
+          setScore((s) => addWave(s, cleared));
+        }
+        setAntWave(step.field.wave);
+        setLives(step.field.lives);
+        if (step.field.lives <= 0) {
+          state.startedAt = null;
+          setPlaying(false);
+          setFinished(true);
+        }
+      }
+      state.squashes = state.squashes.filter((s) => now - s.at < 1000);
       state.flashes = state.flashes.filter((f) => now - f.at < 1000);
       state.cuts = state.cuts.filter((c) => now - c.at < 1000);
       state.popups = state.popups.filter((p) => now - p.at < 1000);
@@ -307,10 +404,15 @@ export function App() {
         // A swinging glove faces the screen.
         const facing = (at: number) => (now - at < FACING_MS ? 1 : 0);
         const forward = { left: facing(state.swung.left), right: facing(state.swung.right) };
-        draw(element, state.joints, forward, state.orbs, state.flashes, now);
+        // Only while it runs: the path would cover the buttons shown afterwards.
+        if (state.screen === 'ants' && state.startedAt !== null) {
+          drawAnts(element, state.joints, forward, state.field, state.squashes, state.banner, now);
+        } else {
+          draw(element, state.joints, forward, state.orbs, state.flashes, now);
+        }
       }
       // Buttons can be picked by hand whenever no game is running.
-      if (element && state.startedAt === null) state.hold = updateHold(state.hold, element, state.joints, now);
+      if (element && idle) state.hold = updateHold(state.hold, element, state.joints, now);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -326,7 +428,12 @@ export function App() {
     state.flashes = [];
     state.cuts = [];
     state.popups = [];
+    state.field = newField(0);
+    state.squashes = [];
+    state.banner = null;
     state.hold = newHold();
+    setAntWave(0);
+    setLives(LIVES);
     setMode(next);
     setPlaying(false);
     setFinished(false);
@@ -347,6 +454,11 @@ export function App() {
       state.nextBeat = firstBeat - BEAT_MS * 4;
       while (state.nextBeat < Date.now()) state.nextBeat += BEAT_MS;
       state.nextId = 0;
+    } else if (next === 'ants') {
+      state.startedAt = Date.now();
+      state.field = newField(state.startedAt);
+      state.banner = { text: 'Get ready', at: state.startedAt };
+      setBestBefore(loadBest().points);
     } else {
       state.startedAt = Date.now();
       state.endsAt = state.startedAt + ROUND_MS;
@@ -391,6 +503,17 @@ export function App() {
     if (link.current?.readyState === WebSocket.OPEN) link.current.send(JSON.stringify(message));
   }, [playing, phone]);
 
+  useEffect(() => {
+    if (mode !== 'ants' || score.points <= best.points) return;
+    const next = { points: score.points, wave: antWave };
+    setBest(next);
+    try {
+      localStorage.setItem(BEST_KEY, JSON.stringify(next));
+    } catch {
+      // The best is then only remembered until the page closes.
+    }
+  }, [mode, score.points, antWave, best.points]);
+
   // Each game moves on to the next image.
   const background = backgrounds[Math.max(0, round - 1) % backgrounds.length];
 
@@ -409,6 +532,16 @@ export function App() {
           <div>Combo {score.combo} · Best {score.bestCombo}</div>
           {mode === 'boxing' ? (
             <div>Hits {score.hits} · Misses {score.misses}</div>
+          ) : mode === 'ants' ? (
+            <>
+              <div>Wave {antWave} · Cookies left {lives}</div>
+              <div>Best score {best.points}</div>
+              <div className="key">
+                <span className="red">Red ant: red glove</span>
+                <span className="blue">Blue ant: blue glove</span>
+                Two colors: both
+              </div>
+            </>
           ) : (
             <>
               <div>Sliced {score.hits} · Lost {score.misses}</div>
@@ -421,10 +554,13 @@ export function App() {
       {mode === 'menu' && (
         <>
           {GAMES.map((choice, i) => (
-            <button key={choice.mode} data-hold autoFocus={i === 0} className={`card ${i === 0 ? 'left' : 'right'}`} onClick={() => start(choice.mode)}>
+            <button key={choice.mode} data-hold autoFocus={i === 0} className={`card ${choice.place}`} onClick={() => start(choice.mode)}>
               {choice.icon}
               <span className="name">{choice.name}</span>
-              <span className="about">{choice.about}</span>
+              <span className="about">
+                {choice.about}
+                {choice.mode === 'ants' && best.points > 0 && <b> · Best {best.points}</b>}
+              </span>
             </button>
           ))}
         </>
@@ -437,7 +573,14 @@ export function App() {
           <button key="games" data-hold className="card right" onClick={() => show('menu')}>
             <span className="name">Games</span>
           </button>
-          {finished && <div className="result">Time!<b>{score.points}</b>points</div>}
+          {finished && mode !== 'ants' && <div className="result">Time!<b>{score.points}</b>points</div>}
+          {finished && mode === 'ants' && (
+            <div className="result">
+              Wave {antWave}
+              <b>{score.points}</b>
+              {score.points > bestBefore ? 'New best!' : `Best ${best.points}`}
+            </div>
+          )}
         </>
       )}
       <div className="panel">

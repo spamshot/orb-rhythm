@@ -8,8 +8,9 @@ you punch to the beat. Working name. Last updated 2026-12-14.
 **The target is Google TV**: most players have a TV stick, not a Raspberry Pi. No stick is on hand to test
 with yet, so new work is built and tried on the Pi. Both show the same page (`tv/`), so it carries over.
 
-The TV opens on a game menu with two games, Boxing and Syrup Slice. Both run on the Pi with a real
-player. Syrup Slice still needs tuning checks, see **To check**.
+The TV opens on a game menu with three games: Boxing, Picnic Defense and Syrup Slice. Boxing and
+Syrup Slice run on the Pi with a real player. Picnic Defense worked on its first play on the Pi; its glove colors are new
+since then. See **To check**.
 
 Playable end to end with a Pixel 9 Pro as the controller and a Raspberry Pi 4 on the TV. The Google TV app
 (`tv-app/`) builds and its server has been tested on a phone, but it has not been run on a TV yet.
@@ -36,6 +37,7 @@ There is no music, only a metronome click.
 | | GitHub Actions | Not started |
 | Games | Menu, picked by hand, remote or mouse | Done, first play on the Pi looked good |
 | | Syrup Slice, the pancake and waffle slicing game | Done, first play on the Pi looked good |
+| | Picnic Defense, punching ants in waves, with a best score | Done, first play worked; glove colors not yet played |
 | Google TV app | Runs the game and server on the TV, remote control | Built, not yet tried on a TV |
 | 6. Raspberry Pi console | Full screen on boot, no PC needed | Done, used for testing |
 | 7. Show it off | README with GIF, portfolio page, resume | Not started |
@@ -44,8 +46,9 @@ There is no music, only a metronome click.
 
 ### Menu
 
-Hold a hand on a card for 1.2 s, or use the remote or mouse. The cards sit at chest height and wide
-apart, so a resting guard does not touch them. The same works on **Start**, **Play again** and **Games**
+Hold a hand on a card for 1.2 s, or use the remote or mouse. Boxing and Syrup Slice sit at chest height
+and wide apart, and Picnic Defense sits above the head, so a resting guard touches none of them. The
+same works on **Start**, **Play again** and **Games**
 whenever no game is running. The phone's Start button plays the last game.
 
 ### Boxing
@@ -62,6 +65,22 @@ whenever no game is running. The phone's Start button plays the last game.
 - Balloons pop and boxes break. The figure itself is not drawn, only the gloves.
 - Start and Stop are on both the TV and the phone. **Exit**, on the menu of the Pi or Google TV, closes
   the game.
+
+### Picnic Defense
+
+- Ants walk an S-shaped path from their nest to a picnic. Punch them before they get there.
+- A hit needs a punch, as in Boxing, landing within 0.45 shoulder widths of the ant. One punch can squash
+  several ants.
+- Black workers fall to either glove (10 points).
+- Red ants only fall to the red (left) glove, blue ants only to the blue (right) one (15 points). The
+  wrong glove does nothing and says which to use.
+- Soldiers, big and half red, half blue, join at wave 2 and need one punch from each glove, in either
+  order (30 points).
+- Runners, green and faster, join at wave 3 and fall to either glove (15 points).
+- Every ant that reaches the picnic eats a cookie. The game ends when all 5 are gone.
+- Waves grow, bunch up and speed up. Clearing one is worth 50 points times the wave number. Every 10
+  squashes in a row raises the multiplier, up to 4x.
+- The best score and its wave are kept on the TV (the browser's local storage).
 
 ### Syrup Slice
 
@@ -87,6 +106,7 @@ one phone and one TV; the newest connection wins.
 | Link to the TV | `src/tvLink.ts`, `shared/protocol.ts` |
 | Boxing rules and scoring | `shared/rules.ts` |
 | Syrup Slice rules and scoring | `shared/slice.ts` |
+| Picnic Defense rules and scoring | `shared/ants.ts` |
 | Picking buttons by hand | `tv/src/hold.ts` |
 | Glove smoothing on the TV | `shared/smooth.ts` |
 | TV page and drawing | `tv/src/` |
@@ -125,7 +145,7 @@ Tests and types:
     npm run typecheck
 
 To try the TV page without a phone, start the server with `npm run tv`, then run
-`node server/fake-phone.ts` (punches), or add `slice` (swipes), `left` or `right` (holds a menu card).
+`node server/fake-phone.ts` (punches), or add `slice` (swipes), `ants` (punches along the ants' path), or `left`, `top` or `right` (holds a menu card).
 
 Google TV app, with `JAVA_HOME` on JDK 21 and `ANDROID_HOME` on the Android SDK:
 
@@ -154,6 +174,9 @@ share them are confirmed.
 
 ## To check
 
+- Picnic Defense with a real player: whether punches land on small targets, especially on the lowest run,
+  whether red ants get hit reliably (left punches may be missed more often), whether the pace is fair, and whether the phone sees a hand raised to the top card.
+- Picnic Defense frame rate on the Pi.
 - Syrup Slice frame rate on the Pi: it read 18 fps just after a round started and 44 later, against 60 for
   boxing.
 - Syrup Slice with a real player: whether the swipe speed, food size and pace feel right, and whether

@@ -22,6 +22,8 @@ class MainActivity : Activity() {
     web = WebView(this).apply {
       settings.javaScriptEnabled = true
       settings.mediaPlaybackRequiresUserGesture = false
+      // For the best scores.
+      settings.domStorageEnabled = true
       webViewClient = WebViewClient()
     }
     setContentView(web)

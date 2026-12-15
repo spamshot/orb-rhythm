@@ -14,9 +14,12 @@
       body { color: #fff; font-family: system-ui, sans-serif; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); }
       /* Above the buttons, so the player sees their hands on them; clicks pass through. */
       canvas { display: block; position: relative; z-index: 1; pointer-events: none; width: 100vw; height: 100vh; }
-      .hud { position: fixed; top: 24px; left: 32px; font-size: 24px; }
+      .hud { position: fixed; z-index: 2; top: 24px; left: 32px; font-size: 24px; }
+      .key { display: flex; flex-direction: column; margin-top: 8px; font-size: 0.8em; }
+      .red { color: #fca5a5; }
+      .blue { color: #93c5fd; }
       .points { font-size: 72px; font-weight: 800; line-height: 1; }
-      .delay { position: fixed; top: 24px; right: 32px; font-size: 22px; }
+      .delay { position: fixed; bottom: 8px; right: 16px; font-size: 16px; }
       .panel { position: fixed; bottom: 40px; left: 0; right: 0; text-align: center; font-size: 26px; }
       button { font: inherit; font-weight: 700; color: #fff; background: #db2777; border: 0; border-radius: 12px; padding: 16px 40px; cursor: pointer; }
       .exit { margin-left: 24px; background: #334155; }
@@ -26,11 +29,14 @@
       .card { position: fixed; top: 45%; width: 36vh; height: 32vh; padding: 2vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vh; border-radius: 3vh; --hold: 0%; background: linear-gradient(to top, #f472b6 var(--hold), rgba(30, 27, 75, 0.85) var(--hold)); box-shadow: inset 0 0 0 0.6vh #db2777; }
       .card.left { left: 50%; transform: translate(calc(-50% - 34vh), -50%); }
       .card.right { left: 50%; transform: translate(calc(-50% + 34vh), -50%); }
+      .card.top { top: 5vh; left: 50%; width: 62vh; height: 21vh; gap: 0.6vh; transform: translateX(-50%); }
+      .card.top .icon { width: 8vh; height: 8vh; }
       .icon { width: 10vh; height: 10vh; }
       .name { font-size: 4.5vh; }
       .about { font-size: 2.4vh; font-weight: 400; }
-      .title { position: fixed; top: 6vh; left: 0; right: 0; text-align: center; font-size: 3vh; }
-      .title h1 { margin: 0; font-size: 9vh; }
+      /* In the corner, clear of the card above the player's head. */
+      .title { position: fixed; top: 4vh; left: 4vh; font-size: 2.4vh; }
+      .title h1 { margin: 0; font-size: 6vh; }
       .title p { margin: 1vh 0; }
       .result { position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; font-size: 4vh; }
       .result b { font-size: 13vh; line-height: 1.1; }
@@ -41,7 +47,7 @@
       @media (max-height: 600px) {
         .hud { top: 16px; left: 24px; font-size: 16px; }
         .points { font-size: 44px; }
-        .delay { top: 16px; right: 24px; font-size: 12px; }
+        .delay { bottom: 4px; right: 8px; font-size: 12px; }
         .panel { bottom: 24px; font-size: 18px; }
         button { padding: 10px 28px; }
       }

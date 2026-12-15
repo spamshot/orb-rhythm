@@ -4,6 +4,12 @@ A no-headset fitness rhythm game: the phone tracks you with its camera, the TV s
 
 Punch the balloons and boxes on the beat. Status, rules and how it works are in [BUILD.md](BUILD.md).
 
+## Demo
+
+[![Watch the demo on YouTube](https://img.youtube.com/vi/otcm4enZydA/maxresdefault.jpg)](https://youtu.be/otcm4enZydA)
+
+[Watch the demo on YouTube](https://youtu.be/otcm4enZydA)
+
 ## Play on the TV
 
     npm run tv

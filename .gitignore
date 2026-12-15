@@ -55,3 +55,6 @@ tv/public/backgrounds/
 tv-app/build/
 tv-app/.gradle/
 tv-app/local.properties
+
+# Body tracking model for webcam play, downloaded (see BUILD.md)
+models/

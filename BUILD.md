@@ -38,6 +38,7 @@ There is no music, only a metronome click.
 | Games | Menu, picked by hand, remote or mouse | Done, first play on the Pi looked good |
 | | Syrup Slice, the pancake and waffle slicing game | Done, first play on the Pi looked good |
 | | Picnic Defense, punching ants in waves, with a best score | Done, first play worked; glove colors not yet played |
+| PC with a webcam | The computer's browser tracks you, no phone needed; HDMI to the TV | Done, lag was fine over HDMI |
 | Google TV app | Runs the game and server on the TV, remote control | Built, not yet tried on a TV |
 | 6. Raspberry Pi console | Full screen on boot, no PC needed | Done, used for testing |
 | 7. Show it off | README with GIF, portfolio page, resume | Not started |
@@ -104,6 +105,7 @@ one phone and one TV; the newest connection wins.
 | Body coordinates, in shoulder widths | `src/body.ts`, `src/game.ts` |
 | Punch detection and speed | `src/punch.ts` |
 | Link to the TV | `src/tvLink.ts`, `shared/protocol.ts` |
+| Webcam as the controller | `tv/src/webcam.ts` |
 | Boxing rules and scoring | `shared/rules.ts` |
 | Syrup Slice rules and scoring | `shared/slice.ts` |
 | Picnic Defense rules and scoring | `shared/ants.ts` |
@@ -147,6 +149,20 @@ Tests and types:
 To try the TV page without a phone, start the server with `npm run tv`, then run
 `node server/fake-phone.ts` (punches), or add `slice` (swipes), `ants` (punches along the ants' path), or `left`, `top` or `right` (holds a menu card).
 
+Play on a PC with a webcam, no phone (tracking is MediaPipe pose lite, in the browser; it reuses
+`src/body.ts` and `src/punch.ts` and connects as if it were the phone):
+
+1. Once, after `npm install`, download the tracking model (5.8 MB, not in git) to
+   `models/pose_landmarker_lite.task` from
+   `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task`.
+2. `npm run tv`, open `http://localhost:8787` in Chrome, click **Use this computer's webcam** and allow
+   the camera. It has to be `localhost`: browsers give no camera to a page opened by network address.
+3. To show it on a TV, connect an HDMI cable, move the Chrome window to the TV and press F11.
+   Casting the tab instead lagged about 2 s on a Vizio M65Q6, too slow to play.
+
+`PORT=8788` in the environment runs a second server beside one already going (the phone always uses
+8787).
+
 Google TV app, with `JAVA_HOME` on JDK 21 and `ANDROID_HOME` on the Android SDK:
 
     npm run tv:build
@@ -174,6 +190,8 @@ share them are confirmed.
 
 ## To check
 
+- Webcam play with a real player: frame rate, delay, whether punches register as well as on the phone
+  (they were tuned on the phone's tracking), and how far back you have to stand.
 - Picnic Defense with a real player: whether punches land on small targets, especially on the lowest run,
   whether red ants get hit reliably (left punches may be missed more often), whether the pace is fair, and whether the phone sees a hand raised to the top card.
 - Picnic Defense frame rate on the Pi.

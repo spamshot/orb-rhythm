@@ -151,6 +151,9 @@ export function App() {
   /** The best before this run, to tell whether it was beaten. */
   const [bestBefore, setBestBefore] = useState(0);
   const link = useRef<WebSocket | null>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [webcam, setWebcam] = useState<'off' | 'starting' | 'on'>('off');
+  const [webcamError, setWebcamError] = useState('');
   const timings = useRef({ phone: [] as number[], wifi: [] as number[], pose: [] as number[], camera: [] as number[], bridge: [] as number[], frames: 0 });
   const [delay, setDelay] = useState('');
   /** Moves the knives to the hands in a new frame and cuts whatever a quick one passed through. */
@@ -477,6 +480,23 @@ export function App() {
     setPlaying(false);
   };
 
+  const useWebcam = async () => {
+    // A click is the one chance a browser gives to turn sound on.
+    audio.current ??= new AudioContext();
+    void audio.current.resume();
+    setWebcam('starting');
+    setWebcamError('');
+    try {
+      // Loaded only when asked for: a TV or a Pi never needs it.
+      const { startWebcam } = await import('./webcam.ts');
+      await startWebcam(video.current!, () => setWebcam('off'));
+      setWebcam('on');
+    } catch (error) {
+      setWebcam('off');
+      setWebcamError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   // A TV remote's left and right arrows move between the buttons; its centre button presses them.
   useEffect(() => {
     const move = (event: KeyboardEvent) => {
@@ -521,6 +541,7 @@ export function App() {
     <>
       {background && <div className="backdrop" style={{ backgroundImage: `url("${background}")` }} />}
       <canvas ref={canvas} />
+      <video ref={video} className="webcam" hidden={webcam === 'off'} muted playsInline />
       {mode === 'menu' ? (
         <div className="title">
           <h1>Orb Rhythm</h1>
@@ -585,7 +606,8 @@ export function App() {
       )}
       <div className="panel">
         {!connected && <p>Cannot reach the game server. If this page is open twice, close the other one.</p>}
-        {connected && !phone && (
+        {connected && !phone && webcam === 'starting' && <p>Starting the camera…</p>}
+        {connected && !phone && webcam === 'off' && (
           <p>
             In the phone app, enter <b>{address || 'this computer’s address'}</b> and tap Connect
             (port {PORT}).
@@ -593,7 +615,16 @@ export function App() {
             {!canExit && <> Over a USB cable, use <b>localhost</b>.</>}
           </p>
         )}
-        {phone && !seen && <p>Phone connected. Step back until your shoulders are in view.</p>}
+        {phone && !seen && (
+          <p>{webcam === 'on' ? 'Camera on' : 'Phone connected'}. Step back until your shoulders are in view.</p>
+        )}
+        {/* Browsers only hand out a camera to a page on this computer, and a Pi is too slow to track. */}
+        {connected && !phone && webcam === 'off' && !canExit && 'mediaDevices' in navigator && (
+          <p>
+            <button onClick={useWebcam}>Use this computer’s webcam</button>
+            {webcamError && <><br />The camera did not start: {webcamError}</>}
+          </p>
+        )}
         {playing && <button autoFocus onClick={stop}>Stop</button>}
         {/* Only on the menu, and never picked by hand, so it is not pressed by mistake. */}
         {canExit && mode === 'menu' && <button className="exit" onClick={exit}>Exit</button>}

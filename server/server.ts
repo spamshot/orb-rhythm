@@ -16,7 +16,19 @@ const root = join(import.meta.dirname, '..', 'tv', 'dist');
 const types: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+  '.wasm': 'application/wasm', '.task': 'application/octet-stream',
 };
+
+/** Another port can be given, to run a second server beside one already going. The phone uses PORT. */
+const port = Number(process.env.PORT) || PORT;
+
+/** The body tracking the page loads to use this computer's webcam. Absent on a Pi, which cannot. */
+const wasm = join(import.meta.dirname, '..', 'node_modules', '@mediapipe', 'tasks-vision', 'wasm');
+const webcamFiles = new Map([
+  ['/webcam/vision_wasm_internal.js', join(wasm, 'vision_wasm_internal.js')],
+  ['/webcam/vision_wasm_internal.wasm', join(wasm, 'vision_wasm_internal.wasm')],
+  ['/webcam/pose_landmarker_lite.task', join(import.meta.dirname, '..', 'models', 'pose_landmarker_lite.task')],
+]);
 
 /** Whatever images are in tv/public/backgrounds when the page is built. */
 const backgrounds = () => {
@@ -68,8 +80,9 @@ const http = createServer((request, response) => {
     return;
   }
 
-  const file = normalize(join(root, path === '/' ? 'index.html' : path));
-  if (!file.startsWith(root + sep) || !existsSync(file) || !extname(file)) {
+  const webcamFile = webcamFiles.get(path);
+  const file = webcamFile ?? normalize(join(root, path === '/' ? 'index.html' : path));
+  if ((!webcamFile && !file.startsWith(root + sep)) || !existsSync(file) || !extname(file)) {
     response.writeHead(404).end('Not found. Did you run "npm run tv:build"?');
     return;
   }
@@ -108,7 +121,7 @@ new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024 }).on('co
   });
 });
 
-http.listen(PORT, () => {
-  console.log(`TV page: http://localhost:${PORT}`);
-  for (const address of addresses()) console.log(`On your network: http://${address}:${PORT}`);
+http.listen(port, () => {
+  console.log(`TV page: http://localhost:${port}`);
+  for (const address of addresses()) console.log(`On your network: http://${address}:${port}`);
 });
